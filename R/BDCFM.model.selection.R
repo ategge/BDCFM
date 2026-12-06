@@ -219,7 +219,8 @@ BDCFM.score <- function(fit, prep, threshold = 0.05, burnin = NA){
 #'   \code{factorlist}, saves each fit, and returns the IC table. Each model is
 #'   saved as soon as it finishes and finished models are skipped on rerun, so
 #'   a long grid can be stopped and resumed, or split across several R sessions
-#'   with \code{cells}.
+#'   with \code{cells}. A saved model only counts as done if it used the same
+#'   \code{n.iter} and \code{thin}; otherwise it is refit.
 #'
 #' @param prep A \code{bdcfm_data} object, already ordered with \code{BDCFM.order.variables}.
 #' @param grouplist Numbers of subgroups to try (1 allowed).
@@ -259,7 +260,10 @@ BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, outpu
     fit.file <- file.path(output_dir, sprintf("fit-g%d-f%d.rds", G, L))
     ic.file <- file.path(output_dir, sprintf("ic-g%d-f%d.csv", G, L))
     if(file.exists(ic.file) && !overwrite){
-      message(sprintf("G = %d, L = %d: already done, skipping.", G, L)); next
+      prev <- utils::read.csv(ic.file)
+      same <- identical(prev$status, "ok") && isTRUE(prev$n.iter == n.iter) && isTRUE(prev$thin == thin)
+      if(same){message(sprintf("G = %d, L = %d: already done, skipping.", G, L)); next}
+      message(sprintf("G = %d, L = %d: saved result used different settings (or failed); refitting.", G, L))
     }
     message(sprintf("[%s] Fitting G = %d, L = %d", format(Sys.time(), "%H:%M"), G, L))
     row <- tryCatch({
@@ -267,13 +271,14 @@ BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, outpu
                              method = method, seed = if(is.null(seed)) NULL else seed + 100 * G + L)
       saveRDS(fit, fit.file)
       r <- BDCFM.score(fit, prep, threshold = threshold)
+      r$n.iter <- n.iter; r$thin <- thin
       message(sprintf("[%s] Finished G = %d, L = %d (%.1f min)", format(Sys.time(), "%H:%M"), G, L, r$run.time.minutes))
       r$status <- "ok"; r
     }, error = function(e){
       message(sprintf("G = %d, L = %d failed: %s", G, L, conditionMessage(e)))
       data.frame(G = G, L = L, IC = NA_real_, IC.passes.size = NA_real_, min.share = NA_real_,
                  engine = NA_character_, run.time.minutes = NA_real_,
-                 status = paste("error:", conditionMessage(e)))
+                 status = paste("error:", conditionMessage(e)), n.iter = n.iter, thin = thin)
     })
     utils::write.csv(row, ic.file, row.names = FALSE)
     print(row, row.names = FALSE)
@@ -292,7 +297,10 @@ BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, outpu
 BDCFM.collect <- function(output_dir){
   files <- list.files(output_dir, pattern = "^ic-g\\d+-f\\d+\\.csv$", full.names = TRUE)
   if(length(files) == 0){stop("No results found in ", output_dir)}
-  tab <- do.call(rbind, lapply(files, utils::read.csv))
+  rows <- lapply(files, utils::read.csv)
+  cols <- unique(unlist(lapply(rows, names)))
+  tab <- do.call(rbind, lapply(rows, function(r){r[setdiff(cols, names(r))] <- NA; r[cols]}))
+  if(length(unique(stats::na.omit(tab$n.iter))) > 1){warning("Models in this folder were run with different n.iter.")}
   tab <- tab[order(tab$IC.passes.size, tab$IC, na.last = TRUE), ]
   utils::write.csv(tab, file.path(output_dir, "ic_table.csv"), row.names = FALSE)
 
