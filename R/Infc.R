@@ -3,8 +3,8 @@
 #'
 #' @param data Dataset you want to use BDCFM model on.
 #' @param Gibbs  Gibbs sample from \code{BDCFM} function
-#' @param threshold  The minimum percentage of sample each cluster requires. The default is atleast 5% of total subjects
-#'  should be in each cluster.
+#' @param threshold  The minimum share of subjects each cluster needs at every timepoint (default 0.05).
+#'  Set to 0 to skip this check and always return the finite IC.
 #' @param burnin  Number of burn-in period. If not specified, it uses the first tenths sample as burn-in.
 #' @param covariance Whether the analysis uses covariance or correlation matrix. Keep it consistent with what was use for \code{BDCFM}.
 #' param method Finds latent factor in the dataset using factor analysis (fa) or principal component analysis (pca)
@@ -159,13 +159,16 @@ Infc <- function(data, Gibbs, threshold=0.05, burnin = NA, covariance = FALSE){
 
   result <- NA
 
-  # Calculate proportion of each cluster
-  for(tt in 1:model.attributes$times){
-    cluster_counts <- table(sim.Z.mode[,tt])
-    cluster_proportions <- cluster_counts / model.attributes$S
+  # Size gate: Inf if any subgroup holds less than `threshold` of subjects at any timepoint.
+  # threshold = 0 turns the gate off. Empty subgroups now count as 0 instead of being skipped.
+  if(threshold > 0){
+    for(tt in 1:model.attributes$times){
+      cluster_counts <- table(factor(sim.Z.mode[,tt], levels = 1:G))
+      cluster_proportions <- cluster_counts / model.attributes$S
 
-    if(sum(cluster_proportions >= threshold) != G) {
-      result <- Inf
+      if(sum(cluster_proportions >= threshold) != G) {
+        result <- Inf
+      }
     }
   }
 

@@ -1474,6 +1474,9 @@ BDCFMR_terminal <- function(data, model.attributes, hyp.parm, n.iter, verbose=FA
 }
 
 
+# Stable log(sum(exp(x))): avoids underflow to -Inf when every term is very negative.
+log_sum_exp <- function(x){ m <- max(x); if(!is.finite(m)) return(m); m + log(sum(exp(x - m))) }
+
 #' Recursive log-likelihood of hidden Markov model
 #'
 #' @keywords internal
@@ -1492,7 +1495,7 @@ loglik.recur.hmm<-function(data, model.attributes, parm){
 
       # Try 2
       # log version
-      loglstar.it[i,1]<-log(sum(exp(logl.itj[i,1,])))
+      loglstar.it[i,1]<-log_sum_exp(logl.itj[i,1,])
       # pi.itj[i,1,]<-exp(logl.itj[i,1,]-loglstar.it[i,1])
 
       # REAL CODE: problem lstar.it too small. almost 0.
@@ -1505,7 +1508,7 @@ loglik.recur.hmm<-function(data, model.attributes, parm){
         for(i in 1:model.attributes$S){
           for(j in 1:model.attributes$G){
             # calculate part of equation first to simplify.
-            A<-log(sum(exp(logl.itj[i,tt-1,]+log(parm$Q[,j]))))
+            A<-log_sum_exp(logl.itj[i,tt-1,]+log(parm$Q[,j]))
             # for(l in 1:model.attributes$G){
             # sum over l.
             logl.itj[i,tt,j] <- A + mvtnorm::dmvnorm(t(data[i,,tt]),parm$y.mean[j,],parm$y.var[j,,],log = T)

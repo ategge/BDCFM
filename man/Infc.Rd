@@ -11,8 +11,8 @@ Infc(data, Gibbs, threshold = 0.05, burnin = NA, covariance = FALSE)
 
 \item{Gibbs}{Gibbs sample from \code{BDCFM} function}
 
-\item{threshold}{The minimum percentage of sample each cluster requires. The default is atleast 5\% of total subjects
-should be in each cluster.}
+\item{threshold}{The minimum share of subjects each cluster needs at every timepoint (default 0.05).
+Set to 0 to skip this check and always return the finite IC.}
 
 \item{burnin}{Number of burn-in period. If not specified, it uses the first tenths sample as burn-in.}
 
