@@ -1369,7 +1369,10 @@ BDCFMcpp_terminal <- function(data, model.attributes, hyp.parm, n.iter, verbose=
       g.save <- g.save + 1
     }
     if(verbose){
-      if (g %% 10000 == 0){cat("Done G = ", model.attributes$G, ", K = ", model.attributes$L, ", ",g,"th step\n")}
+      if (g %% max(1, round(n.iter / 20)) == 0){   # every 5%
+        cat(sprintf("[%s] G = %d, L = %d: iteration %d of %d\n", format(Sys.time(), "%H:%M"),
+                    model.attributes$G, model.attributes$L, g, n.iter))
+      }
     }
   }
 

@@ -267,6 +267,7 @@ BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, outpu
                              method = method, seed = if(is.null(seed)) NULL else seed + 100 * G + L)
       saveRDS(fit, fit.file)
       r <- BDCFM.score(fit, prep, threshold = threshold)
+      message(sprintf("[%s] Finished G = %d, L = %d (%.1f min)", format(Sys.time(), "%H:%M"), G, L, r$run.time.minutes))
       r$status <- "ok"; r
     }, error = function(e){
       message(sprintf("G = %d, L = %d failed: %s", G, L, conditionMessage(e)))
