@@ -11,7 +11,7 @@ BDCFM.fit.model(
   n.iter = 50000,
   thin = 10,
   covariance = TRUE,
-  method = "fa",
+  method = "pca",
   seed = NULL,
   verbose = TRUE
 )
@@ -29,7 +29,7 @@ BDCFM.fit.model(
 
 \item{covariance}{Use the covariance (TRUE) or correlation (FALSE) matrix.}
 
-\item{method}{"fa" or "pca" initialization (G >= 2 only).}
+\item{method}{"pca" (default) or "fa" starting values (G >= 2 only).}
 
 \item{seed}{Optional random seed.}
 

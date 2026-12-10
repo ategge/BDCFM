@@ -8,19 +8,22 @@ BDCFM.order.variables(
   prep,
   L = 1,
   covariance = TRUE,
-  rule = c("factanal", "fa"),
+  rule = c("pca", "factanal", "fa"),
   order = NULL
 )
 }
 \arguments{
 \item{prep}{A \code{bdcfm_data} object from \code{BDCFM.prepare.data}.}
 
-\item{L}{Number of factors used to pick the order (use the largest you will fit).}
+\item{L}{Number of factors used to pick the order (use the largest you will fit).
+Ignored for \code{rule = "pca"}, whose order does not depend on L.}
 
 \item{covariance}{Use the covariance (TRUE) or correlation (FALSE) matrix.}
 
-\item{rule}{"factanal" (default) uses the same rule as \code{BCFM::permutation.order};
-"fa" uses unrotated \code{psych::fa} loadings, as BDCFM's \code{variable.reorder} does.}
+\item{rule}{"pca" (default) uses all principal components, as BDCFM's
+\code{variable.reorder(fa = FALSE)} does, so one order fits every L;
+"factanal" uses the same rule as \code{BCFM::permutation.order};
+"fa" uses unrotated \code{psych::fa} loadings, as \code{variable.reorder(fa = TRUE)} does.}
 
 \item{order}{Optional: a saved order (variable names or indices) to apply instead of computing one.}
 }

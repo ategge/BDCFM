@@ -92,14 +92,17 @@ BDCFM.max.factors <- function(R){
 #'
 #' @param prep A \code{bdcfm_data} object from \code{BDCFM.prepare.data}.
 #' @param L Number of factors used to pick the order (use the largest you will fit).
+#'   Ignored for \code{rule = "pca"}, whose order does not depend on L.
 #' @param covariance Use the covariance (TRUE) or correlation (FALSE) matrix.
-#' @param rule "factanal" (default) uses the same rule as \code{BCFM::permutation.order};
-#'   "fa" uses unrotated \code{psych::fa} loadings, as BDCFM's \code{variable.reorder} does.
+#' @param rule "pca" (default) uses all principal components, as BDCFM's
+#'   \code{variable.reorder(fa = FALSE)} does, so one order fits every L;
+#'   "factanal" uses the same rule as \code{BCFM::permutation.order};
+#'   "fa" uses unrotated \code{psych::fa} loadings, as \code{variable.reorder(fa = TRUE)} does.
 #' @param order Optional: a saved order (variable names or indices) to apply instead of computing one.
 #'
 #' @return The same object with variables reordered and \code{order} set.
 #' @export
-BDCFM.order.variables <- function(prep, L = 1, covariance = TRUE, rule = c("factanal", "fa"), order = NULL){
+BDCFM.order.variables <- function(prep, L = 1, covariance = TRUE, rule = c("pca", "factanal", "fa"), order = NULL){
   rule <- match.arg(rule)
   stopifnot(inherits(prep, "bdcfm_data"))
   if(!identical(prep$order, seq_len(prep$R)) && is.null(order)){
@@ -134,7 +137,7 @@ BDCFM.order.variables <- function(prep, L = 1, covariance = TRUE, rule = c("fact
 #' @param n.iter Number of MCMC iterations.
 #' @param thin Keep every \code{thin}-th draw.
 #' @param covariance Use the covariance (TRUE) or correlation (FALSE) matrix.
-#' @param method "fa" or "pca" initialization (G >= 2 only).
+#' @param method "pca" (default) or "fa" starting values (G >= 2 only).
 #' @param seed Optional random seed.
 #' @param verbose Print progress.
 #'
@@ -143,7 +146,7 @@ BDCFM.order.variables <- function(prep, L = 1, covariance = TRUE, rule = c("fact
 #'   \code{vars} (variable order used) and \code{settings}.
 #' @export
 BDCFM.fit.model <- function(prep, G, L, n.iter = 50000, thin = 10, covariance = TRUE,
-                            method = "fa", seed = NULL, verbose = TRUE){
+                            method = "pca", seed = NULL, verbose = TRUE){
   stopifnot(inherits(prep, "bdcfm_data"))
   if(L < 1 || G < 1){stop("G and L must be at least 1.")}
   if(L > BDCFM.max.factors(prep$R)){
@@ -184,14 +187,21 @@ BDCFM.fit.model <- function(prep, G, L, n.iter = 50000, thin = 10, covariance = 
 #'
 #' @param fit A \code{bdcfm_fit} from \code{BDCFM.fit.model}.
 #' @param prep The \code{bdcfm_data} used for the fit.
-#' @param threshold Smallest share of subjects a subgroup needs at every timepoint.
+#' @param size.rule How the size check counts a subgroup. "total" (default): its
+#'   person-timepoints over all timepoints together must be at least
+#'   \code{threshold} of S x times (Rousseau & Mengersen's n^(-1/2) rule).
+#'   "per.time": its share of subjects must reach \code{threshold} at every timepoint.
+#' @param threshold Smallest share allowed. Default: 1/sqrt(S x times) for "total", 0.05 for "per.time".
 #' @param burnin Draws (after thinning) to discard; default is the first 10\%.
 #'
 #' @return A one-row data frame: G, L, IC, IC.passes.size (IC, or Inf when a
-#'   subgroup is below \code{threshold}), min.share (smallest subgroup share at
-#'   any timepoint), engine and run.time.minutes.
+#'   subgroup fails the size check), min.share (smallest subgroup share at any
+#'   timepoint), min.total (person-timepoints in the smallest subgroup),
+#'   size.rule, size.threshold, engine and run.time.minutes.
 #' @export
-BDCFM.score <- function(fit, prep, threshold = 0.05, burnin = NA){
+BDCFM.score <- function(fit, prep, size.rule = c("total", "per.time"), threshold = NULL, burnin = NA){
+  size.rule <- match.arg(size.rule)
+  if(is.null(threshold)){threshold <- if(size.rule == "total") 1 / sqrt(prep$S * prep$times) else 0.05}
   stopifnot(inherits(fit, "bdcfm_fit"), inherits(prep, "bdcfm_data"))
   if(!identical(fit$vars, prep$vars)){stop("The fit and the data use different variable orders.")}
   G <- fit$G
@@ -199,7 +209,7 @@ BDCFM.score <- function(fit, prep, threshold = 0.05, burnin = NA){
     arr1 <- array(prep$Y, dim = c(nrow(prep$Y), prep$R, 1))
     ma <- BCFM::initialize.model.attributes(S = nrow(prep$Y), times = 1, R = prep$R, L = fit$L, G = 1)
     ic <- BCFM::IC(arr1, fit$Gibbs, ma, cluster.size = 0, burnin = burnin)
-    min.share <- 1
+    min.share <- 1; min.total <- prep$S * prep$times
   }else{
     ic <- Infc(prep$array, fit$Gibbs, threshold = 0, burnin = burnin, covariance = fit$settings$covariance)
     z <- fit$Gibbs$Zit
@@ -207,10 +217,13 @@ BDCFM.score <- function(fit, prep, threshold = 0.05, burnin = NA){
     if(is.na(burnin)){burnin <- round(n.save / 10)}
     zmode <- apply(z[(burnin + 1):n.save, , , drop = FALSE], c(2, 3), getmode)
     min.share <- min(apply(zmode, 2, function(zt) table(factor(zt, levels = 1:G)) / length(zt)))
+    min.total <- min(tabulate(zmode, G))
   }
+  passes <- if(size.rule == "total") min.total / (prep$S * prep$times) >= threshold else min.share >= threshold
   data.frame(G = G, L = fit$L, IC = ic,
-             IC.passes.size = if(min.share >= threshold) ic else Inf,
-             min.share = round(min.share, 4), engine = fit$engine,
+             IC.passes.size = if(passes) ic else Inf,
+             min.share = round(min.share, 4), min.total = min.total,
+             size.rule = size.rule, size.threshold = round(threshold, 4), engine = fit$engine,
              run.time.minutes = round(as.numeric(fit$run.time, units = "mins"), 1))
 }
 
@@ -220,14 +233,14 @@ BDCFM.score <- function(fit, prep, threshold = 0.05, burnin = NA){
 #'   saved as soon as it finishes and finished models are skipped on rerun, so
 #'   a long grid can be stopped and resumed, or split across several R sessions
 #'   with \code{cells}. A saved model only counts as done if it used the same
-#'   \code{n.iter} and \code{thin}; otherwise it is refit.
+#'   \code{n.iter}, \code{thin} and \code{method}; otherwise it is refit.
 #'
 #' @param prep A \code{bdcfm_data} object, already ordered with \code{BDCFM.order.variables}.
 #' @param grouplist Numbers of subgroups to try (1 allowed).
 #' @param factorlist Numbers of factors to try.
 #' @param output_dir Folder for results (created if needed). Keep it on secure storage.
 #' @param n.iter,thin,covariance,method Passed to \code{BDCFM.fit.model}.
-#' @param threshold Passed to \code{BDCFM.score}.
+#' @param size.rule,threshold Passed to \code{BDCFM.score}.
 #' @param seed Base seed; each model uses \code{seed + 100*G + L}.
 #' @param cells Optional data frame with columns G and L: fit only these combinations.
 #' @param overwrite Refit models that already have saved results.
@@ -239,10 +252,12 @@ BDCFM.score <- function(fit, prep, threshold = 0.05, burnin = NA){
 #'   \code{ic_table.csv} and \code{ic_matrix.csv} (all scores so far).
 #' @export
 BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, output_dir,
-                                  n.iter = 50000, thin = 10, covariance = TRUE, method = "fa",
-                                  threshold = 0.05, seed = NULL, cells = NULL, overwrite = FALSE,
+                                  n.iter = 50000, thin = 10, covariance = TRUE, method = "pca",
+                                  size.rule = c("total", "per.time"), threshold = NULL,
+                                  seed = NULL, cells = NULL, overwrite = FALSE,
                                   collect = TRUE){
   stopifnot(inherits(prep, "bdcfm_data"))
+  size.rule <- match.arg(size.rule)
   if(missing(output_dir)){stop("Set output_dir to a folder on secure storage.")}
   too.many <- factorlist[factorlist > BDCFM.max.factors(prep$R)]
   if(length(too.many) > 0){
@@ -261,7 +276,9 @@ BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, outpu
     ic.file <- file.path(output_dir, sprintf("ic-g%d-f%d.csv", G, L))
     if(file.exists(ic.file) && !overwrite){
       prev <- utils::read.csv(ic.file)
-      same <- identical(prev$status, "ok") && isTRUE(prev$n.iter == n.iter) && isTRUE(prev$thin == thin)
+      prev.method <- if(is.null(prev$method)) "fa" else prev$method   # results from before this column existed used "fa"
+      same <- identical(prev$status, "ok") && isTRUE(prev$n.iter == n.iter) && isTRUE(prev$thin == thin) &&
+        identical(prev.method, method)
       if(same){message(sprintf("G = %d, L = %d: already done, skipping.", G, L)); next}
       message(sprintf("G = %d, L = %d: saved result used different settings (or failed); refitting.", G, L))
     }
@@ -270,15 +287,16 @@ BDCFM.model.selection <- function(prep, grouplist = 1:5, factorlist = 1:3, outpu
       fit <- BDCFM.fit.model(prep, G, L, n.iter = n.iter, thin = thin, covariance = covariance,
                              method = method, seed = if(is.null(seed)) NULL else seed + 100 * G + L)
       saveRDS(fit, fit.file)
-      r <- BDCFM.score(fit, prep, threshold = threshold)
-      r$n.iter <- n.iter; r$thin <- thin
+      r <- BDCFM.score(fit, prep, size.rule = size.rule, threshold = threshold)
+      r$n.iter <- n.iter; r$thin <- thin; r$method <- method
       message(sprintf("[%s] Finished G = %d, L = %d (%.1f min)", format(Sys.time(), "%H:%M"), G, L, r$run.time.minutes))
       r$status <- "ok"; r
     }, error = function(e){
       message(sprintf("G = %d, L = %d failed: %s", G, L, conditionMessage(e)))
       data.frame(G = G, L = L, IC = NA_real_, IC.passes.size = NA_real_, min.share = NA_real_,
+                 min.total = NA_real_, size.rule = size.rule, size.threshold = NA_real_,
                  engine = NA_character_, run.time.minutes = NA_real_,
-                 status = paste("error:", conditionMessage(e)), n.iter = n.iter, thin = thin)
+                 status = paste("error:", conditionMessage(e)), n.iter = n.iter, thin = thin, method = method)
     })
     utils::write.csv(row, ic.file, row.names = FALSE)
     print(row, row.names = FALSE)
@@ -322,11 +340,15 @@ stack_to_array <- function(Y, S, times){
 
 # Variable order for the lower-triangular loadings.
 # "factanal" reproduces BCFM::permutation.order(fa = TRUE) (CRAN BCFM 1.0.0);
-# "fa" uses unrotated psych::fa loadings, as BDCFM's variable.reorder does.
-fa_order <- function(Y, L, covariance = TRUE, rule = c("factanal", "fa")){
+# "fa" uses unrotated psych::fa loadings, as BDCFM's variable.reorder does;
+# "pca" uses all eigenvectors, as variable.reorder(fa = FALSE) does.
+fa_order <- function(Y, L, covariance = TRUE, rule = c("pca", "factanal", "fa")){
   rule <- match.arg(rule)
   r <- ncol(Y)
-  if(rule == "factanal"){
+  if(rule == "pca"){
+    A <- eigen(if(covariance) stats::cov(Y) else stats::cor(Y))$vectors
+    L <- r - 1                                         # walk every component, so the order is the same for any L
+  }else if(rule == "factanal"){
     if(!covariance){Y <- scale(Y)}
     A <- unclass(stats::factanal(Y, factors = L, nstart = 4, lower = 0.05)$loadings)
   }else{

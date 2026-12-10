@@ -4,21 +4,33 @@
 \alias{BDCFM.score}
 \title{Score a fitted model}
 \usage{
-BDCFM.score(fit, prep, threshold = 0.05, burnin = NA)
+BDCFM.score(
+  fit,
+  prep,
+  size.rule = c("total", "per.time"),
+  threshold = NULL,
+  burnin = NA
+)
 }
 \arguments{
 \item{fit}{A \code{bdcfm_fit} from \code{BDCFM.fit.model}.}
 
 \item{prep}{The \code{bdcfm_data} used for the fit.}
 
-\item{threshold}{Smallest share of subjects a subgroup needs at every timepoint.}
+\item{size.rule}{How the size check counts a subgroup. "total" (default): its
+person-timepoints over all timepoints together must be at least
+\code{threshold} of S x times (Rousseau & Mengersen's n^(-1/2) rule).
+"per.time": its share of subjects must reach \code{threshold} at every timepoint.}
+
+\item{threshold}{Smallest share allowed. Default: 1/sqrt(S x times) for "total", 0.05 for "per.time".}
 
 \item{burnin}{Draws (after thinning) to discard; default is the first 10\\%.}
 }
 \value{
 A one-row data frame: G, L, IC, IC.passes.size (IC, or Inf when a
-subgroup is below \code{threshold}), min.share (smallest subgroup share at
-any timepoint), engine and run.time.minutes.
+subgroup fails the size check), min.share (smallest subgroup share at any
+timepoint), min.total (person-timepoints in the smallest subgroup),
+size.rule, size.threshold, engine and run.time.minutes.
 }
 \description{
 Returns the information criterion (lower is better) with and

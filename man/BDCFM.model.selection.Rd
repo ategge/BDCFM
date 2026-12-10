@@ -12,8 +12,9 @@ BDCFM.model.selection(
   n.iter = 50000,
   thin = 10,
   covariance = TRUE,
-  method = "fa",
-  threshold = 0.05,
+  method = "pca",
+  size.rule = c("total", "per.time"),
+  threshold = NULL,
   seed = NULL,
   cells = NULL,
   overwrite = FALSE,
@@ -31,7 +32,7 @@ BDCFM.model.selection(
 
 \item{n.iter, thin, covariance, method}{Passed to \code{BDCFM.fit.model}.}
 
-\item{threshold}{Passed to \code{BDCFM.score}.}
+\item{size.rule, threshold}{Passed to \code{BDCFM.score}.}
 
 \item{seed}{Base seed; each model uses \code{seed + 100*G + L}.}
 
@@ -52,5 +53,6 @@ Fits BDCFM for every combination of \code{grouplist} and
 \code{factorlist}, saves each fit, and returns the IC table. Each model is
 saved as soon as it finishes and finished models are skipped on rerun, so
 a long grid can be stopped and resumed, or split across several R sessions
-with \code{cells}.
+with \code{cells}. A saved model only counts as done if it used the same
+\code{n.iter}, \code{thin} and \code{method}; otherwise it is refit.
 }
