@@ -55,6 +55,7 @@ arma::mat simulate_hmm_Z(List attributes, List parm) {
     Zit_aux = Zit_aux / sum(Zit_aux);
     NumericVector Zsamp = Rcpp::sample(onetoG, 1, false, wrap(Zit_aux));
     newZ(i, tt) = Zsamp(0);
+    Z(i, tt) = Zsamp(0);   // later visits must see this new value (as in the R version)
   }
 
   // Middle time points
@@ -85,6 +86,7 @@ arma::mat simulate_hmm_Z(List attributes, List parm) {
       Zit_aux = Zit_aux / sum(Zit_aux);
       NumericVector Zsamp = Rcpp::sample(onetoG, 1, false, wrap(Zit_aux));
       newZ(i, tt) = Zsamp(0);
+      Z(i, tt) = Zsamp(0);   // later visits must see this new value (as in the R version)
     }
   }
 
@@ -116,6 +118,7 @@ arma::mat simulate_hmm_Z(List attributes, List parm) {
     Zit_aux = Zit_aux / sum(Zit_aux);
     NumericVector Zsamp = Rcpp::sample(onetoG, 1, false, wrap(Zit_aux));
     newZ(i, tt) = Zsamp(0);
+    Z(i, tt) = Zsamp(0);   // later visits must see this new value (as in the R version)
   }
 
   return newZ;
