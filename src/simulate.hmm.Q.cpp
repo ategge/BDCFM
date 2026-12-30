@@ -29,7 +29,7 @@ arma::mat simulate_hmm_Q(List attributes, List hyp_parm, List parm){
   for(int l = 0; l < G; l++){
     for(int j = 0; j < G; j++){
       int m_lj = 0;
-      for(int tt = 1; tt < times-1; tt++){
+      for(int tt = 1; tt < times; tt++){   // includes the last transition (as in the R version)
         m_lj += sum(Z.col(tt) == j+1 && Z.col(tt-1) == l+1);
       }
       if(l == j){
